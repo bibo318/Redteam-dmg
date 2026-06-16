@@ -1,0 +1,8 @@
+{
+  "api_key": "xx.xxxx-xxxxx",
+  "model": "gemini-3-flash-preview",
+  "temperature": 0.2,
+  "max_output_tokens": 512,
+  "thinking_budget": 0,
+  "kb_budget": 12000
+}

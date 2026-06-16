@@ -1,0 +1,841 @@
+﻿"""
+redteam-dmg SQLite store - builds, samples (and future tables)
+single file: dashboard/redteam-dmg.db
+"""
+from __future__ import annotations
+import json
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+DB_PATH = Path(__file__).parent / "redteam-dmg.db"
+
+# --------------------------------------------------------------------------- #
+#  Connection                                                                   #
+# --------------------------------------------------------------------------- #
+
+def _conn() -> sqlite3.Connection:
+    c = sqlite3.connect(DB_PATH, check_same_thread=False)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA journal_mode=WAL")   # safe for concurrent Flask threads
+    c.execute("PRAGMA foreign_keys=ON")
+    return c
+
+
+# --------------------------------------------------------------------------- #
+#  Schema                                                                       #
+# --------------------------------------------------------------------------- #
+
+def init() -> None:
+    with _conn() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS builds (
+                id          TEXT PRIMARY KEY,
+                params      TEXT NOT NULL DEFAULT '{}',
+                status      TEXT NOT NULL DEFAULT 'queued',
+                output      TEXT          DEFAULT '',
+                returncode  INTEGER,
+                created     TEXT,
+                start_time  TEXT,
+                end_time    TEXT
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_builds_created ON builds(created DESC)")
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS samples (
+                session_id  TEXT PRIMARY KEY,
+                files       TEXT NOT NULL DEFAULT '[]',
+                total_size  INTEGER NOT NULL DEFAULT 0,
+                created     TEXT,
+                actor       TEXT NOT NULL DEFAULT '',
+                ttps        INTEGER NOT NULL DEFAULT 0,
+                status      TEXT NOT NULL DEFAULT 'built'
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_samples_created ON samples(created DESC)")
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS reports (
+                session_id  TEXT NOT NULL,
+                idx         INTEGER NOT NULL,
+                url         TEXT NOT NULL DEFAULT '',
+                content     TEXT NOT NULL DEFAULT '',
+                created     TEXT,
+                PRIMARY KEY (session_id, idx)
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_reports_session ON reports(session_id)")
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS pipeline_sessions (
+                session_id  TEXT PRIMARY KEY,
+                actor_id    TEXT NOT NULL DEFAULT '',
+                started     TEXT,
+                finished    TEXT,
+                status      TEXT NOT NULL DEFAULT 'running',
+                ttps        TEXT NOT NULL DEFAULT '[]',
+                params      TEXT NOT NULL DEFAULT '{}'
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_psessions_started ON pipeline_sessions(started DESC)")
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS mitre_library (
+                slug        TEXT PRIMARY KEY,
+                date        TEXT NOT NULL DEFAULT '',
+                title       TEXT NOT NULL DEFAULT '',
+                category    TEXT NOT NULL DEFAULT 'other',
+                attack_ids  TEXT NOT NULL DEFAULT '[]',
+                blog_url    TEXT NOT NULL DEFAULT '',
+                src_path    TEXT NOT NULL DEFAULT '',
+                snippet     TEXT NOT NULL DEFAULT '',
+                mod_ref     TEXT NOT NULL DEFAULT '',
+                implemented INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_mitre_cat ON mitre_library(category)")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_mitre_date ON mitre_library(date DESC)")
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS artifact_map (
+                tid          TEXT PRIMARY KEY,
+                name         TEXT NOT NULL DEFAULT '',
+                tactic       TEXT NOT NULL DEFAULT '',
+                rule_count   INTEGER NOT NULL DEFAULT 0,
+                event_ids    TEXT NOT NULL DEFAULT '[]',
+                categories   TEXT NOT NULL DEFAULT '[]',
+                reg_keys     TEXT NOT NULL DEFAULT '[]',
+                processes    TEXT NOT NULL DEFAULT '[]',
+                cmdlines     TEXT NOT NULL DEFAULT '[]',
+                rules        TEXT NOT NULL DEFAULT '[]',
+                built_at     TEXT
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_artifact_tactic ON artifact_map(tactic)")
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS ttp_implementations (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                attack_id   TEXT NOT NULL,
+                tactic      TEXT NOT NULL DEFAULT '',
+                tech_name   TEXT NOT NULL DEFAULT '',
+                blog_slug   TEXT NOT NULL,
+                blog_url    TEXT NOT NULL DEFAULT '',
+                meow_slug   TEXT NOT NULL DEFAULT '',
+                platform    TEXT NOT NULL DEFAULT 'windows',
+                notes       TEXT NOT NULL DEFAULT '',
+                added_at    TEXT DEFAULT (datetime('now')),
+                UNIQUE(attack_id, blog_slug)
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_ttp_impl_attack_id ON ttp_implementations(attack_id)")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_ttp_impl_blog_slug  ON ttp_implementations(blog_slug)")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_ttp_impl_platform   ON ttp_implementations(platform)")
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS patch_history (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename    TEXT NOT NULL DEFAULT '',
+                orig_size   INTEGER NOT NULL DEFAULT 0,
+                patch_size  INTEGER NOT NULL DEFAULT 0,
+                patches     TEXT NOT NULL DEFAULT '[]',
+                applied     TEXT NOT NULL DEFAULT '[]',
+                score       INTEGER NOT NULL DEFAULT 0,
+                created     TEXT
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_patch_history_created ON patch_history(created DESC)")
+
+
+# --------------------------------------------------------------------------- #
+#  Helpers                                                                      #
+# --------------------------------------------------------------------------- #
+
+def _row(row: sqlite3.Row) -> dict:
+    d = dict(row)
+    try:
+        d["params"] = json.loads(d["params"] or "{}")
+    except Exception:
+        d["params"] = {}
+    return d
+
+
+def _sample_row(row: sqlite3.Row) -> dict:
+    d = dict(row)
+    try:
+        d["files"] = json.loads(d["files"] or "[]")
+    except Exception:
+        d["files"] = []
+    return d
+
+
+# --------------------------------------------------------------------------- #
+#  Builds - writes                                                              #
+# --------------------------------------------------------------------------- #
+
+def save_build(build: dict) -> None:
+    with _conn() as db:
+        db.execute(
+            """
+            INSERT OR REPLACE INTO builds
+              (id, params, status, output, returncode, created, start_time, end_time)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                build["id"],
+                json.dumps(build.get("params", {})),
+                build.get("status", "queued"),
+                build.get("output", ""),
+                build.get("returncode"),
+                build.get("created"),
+                build.get("start_time"),
+                build.get("end_time"),
+            ),
+        )
+
+
+def clear_builds() -> None:
+    with _conn() as db:
+        db.execute("DELETE FROM builds")
+
+
+# --------------------------------------------------------------------------- #
+#  Builds - reads                                                               #
+# --------------------------------------------------------------------------- #
+
+def get_build(build_id: str) -> dict | None:
+    with _conn() as db:
+        row = db.execute("SELECT * FROM builds WHERE id = ?", (build_id,)).fetchone()
+    return _row(row) if row else None
+
+
+def get_builds(limit: int = 200) -> list[dict]:
+    with _conn() as db:
+        rows = db.execute(
+            "SELECT * FROM builds ORDER BY created DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [_row(r) for r in rows]
+
+
+# --------------------------------------------------------------------------- #
+#  Samples - writes                                                             #
+# --------------------------------------------------------------------------- #
+
+def save_sample(sample: dict) -> None:
+    with _conn() as db:
+        db.execute(
+            """
+            INSERT OR REPLACE INTO samples
+              (session_id, files, total_size, created, actor, ttps, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                sample["session_id"],
+                json.dumps(sample.get("files", [])),
+                sample.get("total_size", 0),
+                sample.get("created", datetime.now().isoformat()),
+                sample.get("actor", ""),
+                sample.get("ttps", 0),
+                sample.get("status", "built"),
+            ),
+        )
+
+
+def clear_samples() -> None:
+    with _conn() as db:
+        db.execute("DELETE FROM samples")
+
+
+# --------------------------------------------------------------------------- #
+#  Samples - reads                                                              #
+# --------------------------------------------------------------------------- #
+
+def get_samples(limit: int = 200) -> list[dict]:
+    with _conn() as db:
+        rows = db.execute(
+            "SELECT * FROM samples ORDER BY created DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [_sample_row(r) for r in rows]
+
+
+# --------------------------------------------------------------------------- #
+#  Reports - writes                                                             #
+# --------------------------------------------------------------------------- #
+
+def save_report(session_id: str, idx: int, url: str, content: str) -> None:
+    with _conn() as db:
+        db.execute(
+            """
+            INSERT OR REPLACE INTO reports (session_id, idx, url, content, created)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (session_id, idx, url, content, datetime.now().isoformat()),
+        )
+
+
+def clear_reports() -> None:
+    with _conn() as db:
+        db.execute("DELETE FROM reports")
+
+
+def clear_reports_for_session(session_id: str) -> None:
+    with _conn() as db:
+        db.execute("DELETE FROM reports WHERE session_id = ?", (session_id,))
+
+
+# --------------------------------------------------------------------------- #
+#  Reports - reads                                                              #
+# --------------------------------------------------------------------------- #
+
+def get_reports(session_id: str) -> list[dict]:
+    with _conn() as db:
+        rows = db.execute(
+            "SELECT idx, url, content FROM reports WHERE session_id = ? ORDER BY idx",
+            (session_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+# --------------------------------------------------------------------------- #
+#  Pipeline sessions - writes                                                   #
+# --------------------------------------------------------------------------- #
+
+def save_pipeline_session(session: dict) -> None:
+    with _conn() as db:
+        db.execute(
+            """
+            INSERT OR REPLACE INTO pipeline_sessions
+              (session_id, actor_id, started, finished, status, ttps, params)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session["session_id"],
+                session.get("actor_id", ""),
+                session.get("started"),
+                session.get("finished"),
+                session.get("status", "running"),
+                json.dumps(session.get("ttps", [])),
+                json.dumps(session.get("params", {})),
+            ),
+        )
+
+
+def update_pipeline_session(session_id: str, **kwargs) -> None:
+    if not kwargs:
+        return
+    sets, vals = [], []
+    for k, v in kwargs.items():
+        if k in ("ttps", "params"):
+            v = json.dumps(v)
+        sets.append(f"{k} = ?")
+        vals.append(v)
+    vals.append(session_id)
+    with _conn() as db:
+        db.execute(
+            f"UPDATE pipeline_sessions SET {', '.join(sets)} WHERE session_id = ?",
+            vals,
+        )
+
+
+def clear_pipeline_sessions() -> None:
+    with _conn() as db:
+        db.execute("DELETE FROM pipeline_sessions")
+
+
+# --------------------------------------------------------------------------- #
+#  Pipeline sessions - reads                                                    #
+# --------------------------------------------------------------------------- #
+
+def _psession_row(row: sqlite3.Row) -> dict:
+    d = dict(row)
+    for k in ("ttps", "params"):
+        try:
+            d[k] = json.loads(d[k] or "[]" if k == "ttps" else "{}")
+        except Exception:
+            d[k] = [] if k == "ttps" else {}
+    return d
+
+
+def get_pipeline_sessions(limit: int = 100) -> list[dict]:
+    with _conn() as db:
+        rows = db.execute(
+            "SELECT * FROM pipeline_sessions ORDER BY started DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [_psession_row(r) for r in rows]
+
+
+def get_pipeline_session(session_id: str) -> dict | None:
+    with _conn() as db:
+        row = db.execute(
+            "SELECT * FROM pipeline_sessions WHERE session_id = ?", (session_id,)
+        ).fetchone()
+    return _psession_row(row) if row else None
+
+
+# --------------------------------------------------------------------------- #
+#  Migration: import legacy builds.json -> DB (runs once, idempotent)           #
+# --------------------------------------------------------------------------- #
+
+def migrate_json(json_path: Path) -> int:
+    if not json_path.exists():
+        return 0
+    try:
+        entries = json.loads(json_path.read_text())
+    except Exception:
+        return 0
+    imported = 0
+    with _conn() as db:
+        for e in entries:
+            if not e.get("id"):
+                continue
+            db.execute(
+                """
+                INSERT OR IGNORE INTO builds
+                  (id, params, status, output, returncode, created, start_time, end_time)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    e["id"],
+                    json.dumps(e.get("params", {})),
+                    e.get("status", "unknown"),
+                    e.get("output", ""),
+                    e.get("returncode"),
+                    e.get("created"),
+                    e.get("start_time"),
+                    e.get("end_time"),
+                ),
+            )
+            imported += 1
+    return imported
+
+
+# --------------------------------------------------------------------------- #
+#  Migration: scan samples directory -> DB (runs once on startup, idempotent)   #
+# --------------------------------------------------------------------------- #
+
+def migrate_samples(samples_dir: Path, pipeline_dir: Path | None = None) -> int:
+    if not samples_dir.exists():
+        return 0
+    imported = 0
+    with _conn() as db:
+        for d in samples_dir.iterdir():
+            if not d.is_dir():
+                continue
+            files = [
+                {"name": f.name, "size": f.stat().st_size}
+                for f in d.iterdir()
+                if f.is_file() and not f.name.startswith(".")
+            ]
+            if not files:
+                continue
+            meta: dict = {}
+            if pipeline_dir:
+                meta_path = pipeline_dir / d.name / "meta.json"
+                if meta_path.exists():
+                    try:
+                        meta = json.loads(meta_path.read_text())
+                    except Exception:
+                        pass
+            created = datetime.fromtimestamp(d.stat().st_mtime).isoformat()
+            db.execute(
+                """
+                INSERT OR IGNORE INTO samples
+                  (session_id, files, total_size, created, actor, ttps, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    d.name,
+                    json.dumps(files),
+                    sum(f["size"] for f in files),
+                    created,
+                    meta.get("actor_id", ""),
+                    meta.get("ttps", 0),
+                    meta.get("status", "built"),
+                ),
+            )
+            imported += 1
+    return imported
+
+
+# --------------------------------------------------------------------------- #
+#  MITRE library cache                                                          #
+# --------------------------------------------------------------------------- #
+
+def save_mitre_entries(entries: list[dict]) -> None:
+    with _conn() as db:
+        db.execute("DELETE FROM mitre_library")
+        for e in entries:
+            db.execute(
+                """
+                INSERT OR REPLACE INTO mitre_library
+                  (slug, date, title, category, attack_ids, blog_url, src_path, snippet, mod_ref, implemented)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    e.get("slug", ""),
+                    e.get("date", ""),
+                    e.get("title", ""),
+                    e.get("category", "other"),
+                    json.dumps(e.get("attack_ids", [])),
+                    e.get("blog_url", ""),
+                    e.get("src_path") or "",
+                    e.get("snippet", ""),
+                    e.get("module") or "",
+                    1 if e.get("implemented") else 0,
+                ),
+            )
+
+
+def _mitre_row(row: sqlite3.Row) -> dict:
+    d = dict(row)
+    try:
+        d["attack_ids"] = json.loads(d["attack_ids"] or "[]")
+    except Exception:
+        d["attack_ids"] = []
+    d["implemented"] = bool(d["implemented"])
+    d["module"] = d.pop("mod_ref", "")
+    return d
+
+
+def get_mitre_entries_paged(
+    q: str = "",
+    category: str = "",
+    offset: int = 0,
+    limit: int = 10,
+) -> list[dict]:
+    with _conn() as db:
+        conds: list[str] = []
+        args:  list      = []
+        if category:
+            conds.append("category = ?")
+            args.append(category)
+        if q:
+            pat = f"%{q}%"
+            conds.append(
+                "(title LIKE ? OR attack_ids LIKE ? OR category LIKE ? OR slug LIKE ?)"
+            )
+            args += [pat, pat, pat, pat]
+        sql = "SELECT * FROM mitre_library"
+        if conds:
+            sql += " WHERE " + " AND ".join(conds)
+        sql += " ORDER BY date DESC LIMIT ? OFFSET ?"
+        args += [limit, offset]
+        rows = db.execute(sql, args).fetchall()
+    return [_mitre_row(r) for r in rows]
+
+
+def count_mitre_entries_filtered(q: str = "", category: str = "") -> int:
+    with _conn() as db:
+        conds: list[str] = []
+        args:  list      = []
+        if category:
+            conds.append("category = ?")
+            args.append(category)
+        if q:
+            pat = f"%{q}%"
+            conds.append(
+                "(title LIKE ? OR attack_ids LIKE ? OR category LIKE ? OR slug LIKE ?)"
+            )
+            args += [pat, pat, pat, pat]
+        sql = "SELECT COUNT(*) FROM mitre_library"
+        if conds:
+            sql += " WHERE " + " AND ".join(conds)
+        return db.execute(sql, args).fetchone()[0]
+
+
+def get_mitre_categories() -> list[tuple[str, int]]:
+    with _conn() as db:
+        rows = db.execute(
+            "SELECT category, COUNT(*) n FROM mitre_library GROUP BY category ORDER BY n DESC"
+        ).fetchall()
+    return [(r[0], r[1]) for r in rows]
+
+
+def get_mitre_entries(category: str = "all") -> list[dict]:
+    with _conn() as db:
+        if category == "all":
+            rows = db.execute(
+                "SELECT * FROM mitre_library ORDER BY date DESC"
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT * FROM mitre_library WHERE category = ? ORDER BY date DESC",
+                (category,),
+            ).fetchall()
+    return [_mitre_row(r) for r in rows]
+
+
+def get_mitre_entry(slug: str) -> dict | None:
+    with _conn() as db:
+        row = db.execute(
+            "SELECT * FROM mitre_library WHERE slug = ?", (slug,)
+        ).fetchone()
+    return _mitre_row(row) if row else None
+
+
+def count_mitre_entries() -> int:
+    with _conn() as db:
+        return db.execute("SELECT COUNT(*) FROM mitre_library").fetchone()[0]
+
+
+def clear_mitre_entries() -> None:
+    with _conn() as db:
+        db.execute("DELETE FROM mitre_library")
+
+
+# --------------------------------------------------------------------------- #
+#  Artifact Map                                                                 #
+# --------------------------------------------------------------------------- #
+
+def save_artifact_entries(entries: list[dict]) -> None:
+    with _conn() as db:
+        db.execute("DELETE FROM artifact_map")
+        now = datetime.now().isoformat()
+        for e in entries:
+            db.execute(
+                """
+                INSERT OR REPLACE INTO artifact_map
+                  (tid, name, tactic, rule_count, event_ids, categories,
+                   reg_keys, processes, cmdlines, rules, built_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    e["tid"],
+                    e.get("name", ""),
+                    e.get("tactic", ""),
+                    e.get("rule_count", 0),
+                    json.dumps(e.get("event_ids", [])),
+                    json.dumps(e.get("categories", [])),
+                    json.dumps(e.get("reg_keys", [])),
+                    json.dumps(e.get("processes", [])),
+                    json.dumps(e.get("cmdlines", [])),
+                    json.dumps(e.get("rules", [])),
+                    now,
+                ),
+            )
+
+
+def _artifact_row(row: sqlite3.Row) -> dict:
+    d = dict(row)
+    for k in ("event_ids", "categories", "reg_keys", "processes", "cmdlines", "rules"):
+        try:
+            d[k] = json.loads(d[k] or "[]")
+        except Exception:
+            d[k] = []
+    return d
+
+
+def get_artifact_entries(tactic: str = "all", q: str = "") -> list[dict]:
+    with _conn() as db:
+        if tactic == "all":
+            rows = db.execute(
+                "SELECT * FROM artifact_map ORDER BY rule_count DESC"
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT * FROM artifact_map WHERE tactic LIKE ? ORDER BY rule_count DESC",
+                (f"%{tactic}%",),
+            ).fetchall()
+    results = [_artifact_row(r) for r in rows]
+    if q:
+        q = q.lower()
+        results = [
+            r for r in results
+            if q in r["tid"].lower() or q in r["name"].lower() or q in r["tactic"].lower()
+        ]
+    return results
+
+
+def get_artifact_entry(tid: str) -> dict | None:
+    with _conn() as db:
+        row = db.execute(
+            "SELECT * FROM artifact_map WHERE tid = ?", (tid.upper(),)
+        ).fetchone()
+    return _artifact_row(row) if row else None
+
+
+def count_artifact_entries() -> int:
+    with _conn() as db:
+        return db.execute("SELECT COUNT(*) FROM artifact_map").fetchone()[0]
+
+
+def get_artifact_stats() -> dict:
+    with _conn() as db:
+        total_techniques = db.execute("SELECT COUNT(*) FROM artifact_map").fetchone()[0]
+        total_rules = db.execute(
+            "SELECT SUM(rule_count) FROM artifact_map"
+        ).fetchone()[0] or 0
+        rows = db.execute("SELECT tactic, event_ids FROM artifact_map").fetchall()
+    tactic_set: set[str] = set()
+    event_set: set[int] = set()
+    for row in rows:
+        for t in (row["tactic"] or "").split(","):
+            t = t.strip()
+            if t:
+                tactic_set.add(t)
+        try:
+            for eid in json.loads(row["event_ids"] or "[]"):
+                event_set.add(int(eid))
+        except Exception:
+            pass
+    return {
+        "total_techniques": total_techniques,
+        "total_rules":      total_rules,
+        "unique_tactics":   len(tactic_set),
+        "unique_event_ids": len(event_set),
+        "tactics":          sorted(tactic_set),
+    }
+
+
+def clear_artifact_entries() -> None:
+    with _conn() as db:
+        db.execute("DELETE FROM artifact_map")
+
+
+# --------------------------------------------------------------------------- #
+#  Patch History                                                                #
+# --------------------------------------------------------------------------- #
+
+def save_patch_run(filename: str, orig_size: int, patch_size: int,
+                   patches: list, applied: list, score: int) -> None:
+    with _conn() as db:
+        db.execute(
+            """
+            INSERT INTO patch_history (filename, orig_size, patch_size, patches, applied, score, created)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (filename, orig_size, patch_size,
+             json.dumps(patches), json.dumps(applied), score,
+             datetime.now().isoformat()),
+        )
+
+
+def get_patch_history(limit: int = 10) -> list[dict]:
+    with _conn() as db:
+        rows = db.execute(
+            "SELECT * FROM patch_history ORDER BY created DESC LIMIT ?", (limit,)
+        ).fetchall()
+    result = []
+    for row in rows:
+        d = dict(row)
+        for k in ("patches", "applied"):
+            try:
+                d[k] = json.loads(d[k] or "[]")
+            except Exception:
+                d[k] = []
+        result.append(d)
+    return result
+
+
+# --------------------------------------------------------------------------- #
+#  TTP Implementations                                                         #
+# --------------------------------------------------------------------------- #
+
+def upsert_ttp_implementations(entries: list[dict]) -> int:
+    now = datetime.now().isoformat()
+    inserted = 0
+    with _conn() as db:
+        for e in entries:
+            db.execute(
+                """
+                INSERT INTO ttp_implementations
+                  (attack_id, tactic, tech_name, blog_slug, blog_url,
+                   meow_slug, platform, notes, added_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(attack_id, blog_slug) DO UPDATE SET
+                  tactic    = excluded.tactic,
+                  tech_name = excluded.tech_name,
+                  blog_url  = excluded.blog_url,
+                  meow_slug = excluded.meow_slug,
+                  platform  = excluded.platform,
+                  notes     = excluded.notes
+                """,
+                (
+                    e["attack_id"],
+                    e.get("tactic", ""),
+                    e.get("tech_name", ""),
+                    e["blog_slug"],
+                    e.get("blog_url", ""),
+                    e.get("meow_slug", ""),
+                    e.get("platform", "windows"),
+                    e.get("notes", ""),
+                    now,
+                ),
+            )
+            inserted += 1
+    return inserted
+
+
+def _ttp_impl_row(row: sqlite3.Row) -> dict:
+    return dict(row)
+
+
+def get_ttp_implementations(
+    attack_id: str | None = None,
+    platform:  str | None = None,
+    q:         str | None = None,
+) -> list[dict]:
+    with _conn() as db:
+        sql  = "SELECT * FROM ttp_implementations"
+        args: list = []
+        conds: list[str] = []
+        if attack_id:
+            conds.append("(attack_id = ? OR attack_id LIKE ?)")
+            args += [attack_id, attack_id + ".%"]
+        if platform:
+            conds.append("platform = ?")
+            args.append(platform)
+        if conds:
+            sql += " WHERE " + " AND ".join(conds)
+        sql += " ORDER BY attack_id, blog_slug"
+        rows = db.execute(sql, args).fetchall()
+
+    results = [_ttp_impl_row(r) for r in rows]
+
+    if q:
+        ql = q.lower()
+        results = [
+            r for r in results
+            if ql in r["attack_id"].lower()
+            or ql in r["tech_name"].lower()
+            or ql in r["tactic"].lower()
+            or ql in r["blog_slug"].lower()
+            or ql in r["notes"].lower()
+        ]
+    return results
+
+
+def get_ttp_by_attack_id(attack_id: str) -> list[dict]:
+    with _conn() as db:
+        rows = db.execute(
+            "SELECT * FROM ttp_implementations WHERE attack_id = ? ORDER BY blog_slug",
+            (attack_id,),
+        ).fetchall()
+    return [_ttp_impl_row(r) for r in rows]
+
+
+def get_ttp_attack_ids() -> list[str]:
+    """Distinct attack_ids with at least one implementation, sorted."""
+    with _conn() as db:
+        rows = db.execute(
+            "SELECT DISTINCT attack_id FROM ttp_implementations ORDER BY attack_id"
+        ).fetchall()
+    return [r[0] for r in rows]
+
+
+def count_ttp_implementations() -> int:
+    with _conn() as db:
+        return db.execute("SELECT COUNT(*) FROM ttp_implementations").fetchone()[0]
+
+
+def count_ttp_techniques() -> int:
+    with _conn() as db:
+        return db.execute(
+            "SELECT COUNT(DISTINCT attack_id) FROM ttp_implementations"
+        ).fetchone()[0]
+
+
+def clear_ttp_implementations() -> None:
+    with _conn() as db:
+        db.execute("DELETE FROM ttp_implementations")
