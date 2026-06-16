@@ -1,7 +1,5 @@
 # redteam-dmg
 
-![img](./screenshots/2026-04-28_23-40.png)
-
 **redteam-dmg** là một framework mô-đun được thiết kế để mô phỏng hành vi malware một cách an toàn. Nó cho phép các nhà nghiên cứu bảo mật, red teamer và blue teamer tái hiện các kịch bản mối đe dọa phức tạp — bao gồm giao tiếp Command & Control (C2), cơ chế duy trì tồn tại và di chuyển ngang — mà không sử dụng payload phá hoại thực sự.
 
 **Mục tiêu của redteam-dmg là tăng tốc kỹ thuật phát hiện và đào tạo operator bằng cách cung cấp các artifact mối đe dọa có thể dự đoán, tái tạo và an toàn.**
@@ -62,7 +60,6 @@ Chạy:
 python3 redteam_dmg.py
 ```
 
-![img](./screenshots/2026-01-27_02-45.png)
 
 ## dashboard
 
@@ -72,11 +69,6 @@ Dashboard là giao diện web dựa trên Flask kết hợp giám sát C2, xây 
 cd dashboard && python3 app.py
 ```
 
-![img](./screenshots/2026-06-11_09-51_1.png)
-
-![img](./screenshots/2026-06-11_09-49.png)
-
-![img](./screenshots/2026-06-11_09-51.png)
 
 ### các module
 
