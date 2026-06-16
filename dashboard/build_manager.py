@@ -1,4 +1,4 @@
-﻿"""
+"""
 redteam-dmg build orchestration.
 
 Wraps the previously-scattered _builds dict / _lock / _run_build / path-

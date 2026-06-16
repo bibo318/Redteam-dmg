@@ -1,4 +1,4 @@
-﻿"""
+"""
 yaragen.py - automatic YARA rule generator for redteam-dmg
 extracts PE metadata, strings, and byte patterns to build a detection rule
 """

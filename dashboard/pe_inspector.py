@@ -1,4 +1,4 @@
-﻿"""
+"""
 pe_inspector.py - PE binary anatomy analyzer for redteam-dmg
 """
 from __future__ import annotations

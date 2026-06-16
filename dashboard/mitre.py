@@ -1,6 +1,6 @@
-﻿"""
+"""
 redteam-dmg MITRE ATT&CK + R&D library
-auto-scans ~/hacking/cocomelonc.github.io/_posts and ~/hacking/meow
+auto-scans ~/hacking/blog.redteam-dmg.local/_posts and ~/hacking/meow
 mitreattack-python 5.x + local STIX bundle
 """
 from __future__ import annotations
@@ -9,8 +9,21 @@ import re
 from pathlib import Path
 
 _BASE          = Path(__file__).parent.parent
-_MEOW          = Path("/home/cocomelonc/hacking/meow")
-_POSTS         = Path("/home/cocomelonc/hacking/cocomelonc.github.io/_posts")
+
+def _load_paths() -> tuple[Path, Path]:
+    cfg = _BASE / "config" / "paths_config.json"
+    meow  = Path("/home/user/hacking/meow")
+    posts = Path("/home/user/hacking/blog/_posts")
+    if cfg.exists():
+        try:
+            d = json.loads(cfg.read_text(encoding="utf-8"))
+            if d.get("meow_dir"):       meow  = Path(d["meow_dir"])
+            if d.get("blog_posts_dir"): posts = Path(d["blog_posts_dir"])
+        except Exception:
+            pass
+    return meow, posts
+
+_MEOW, _POSTS  = _load_paths()
 STIX_PATH      = str(_BASE / "data" / "enterprise-attack.json")
 _GROUPS_CACHE  = _BASE / "data" / "mitre_groups_cache.json"
 _LIBRARY_CACHE = _BASE / "data" / "library_cache.json"
@@ -530,7 +543,7 @@ def _read_snippet(path: str | Path | None, max_lines: int = 40) -> str:
 def _blog_url(date_str: str, slug: str, categories: list[str]) -> str:
     y, m, d = date_str.split("-")
     cat = categories[0] if categories else "malware"
-    return f"https://cocomelonc.github.io/{cat}/{y}/{m}/{d}/{slug}.html"
+    return f"https://blog.redteam-dmg.local/{cat}/{y}/{m}/{d}/{slug}.html"
 
 
 def seed_ttp_implementations() -> int:

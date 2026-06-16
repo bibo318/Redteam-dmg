@@ -1,4 +1,4 @@
-﻿"""
+"""
 redteam-dmg semantic matching via local Ollama embeddings
 no hardcoded rules - pure cosine similarity on nomic-embed-text
 """

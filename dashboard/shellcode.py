@@ -1,4 +1,4 @@
-﻿"""
+"""
 shellcode.py - redteam-dmg's shellcode swiss-army knife.
 
 Pipeline:

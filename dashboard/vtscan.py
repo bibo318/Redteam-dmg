@@ -1,4 +1,4 @@
-﻿"""
+"""
 VirusTotal v3 scanner - redteam-dmg dashboard module
 Reads API key from config/virustotal_config.json
 """

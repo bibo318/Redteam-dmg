@@ -1,4 +1,4 @@
-﻿"""
+"""
 redteam-dmg module discovery
 read-only scan of ~/hacking/meow + blog posts
 builds dynamic registry of all techniques
@@ -9,9 +9,22 @@ import re
 from pathlib import Path
 from typing import Optional
 
-_MEOW   = Path("/home/cocomelonc/hacking/meow")
-_POSTS  = Path("/home/cocomelonc/hacking/cocomelonc.github.io/_posts")
 _BASE   = Path(__file__).parent.parent
+
+def _load_paths() -> tuple[Path, Path]:
+    cfg = _BASE / "config" / "paths_config.json"
+    meow  = Path("/home/user/hacking/meow")
+    posts = Path("/home/user/hacking/blog/_posts")
+    if cfg.exists():
+        try:
+            d = json.loads(cfg.read_text(encoding="utf-8"))
+            if d.get("meow_dir"):  meow  = Path(d["meow_dir"])
+            if d.get("blog_posts_dir"): posts = Path(d["blog_posts_dir"])
+        except Exception:
+            pass
+    return meow, posts
+
+_MEOW, _POSTS = _load_paths()
 _CACHE  = _BASE / "data" / "module_registry.json"
 
 ATTACK_RE = re.compile(r'\bT1\d{3}(?:\.\d{3})?\b')
@@ -228,7 +241,7 @@ def build_registry() -> list[dict]:
         has_post = post is not None
         y, m, day = post_date.split("-")
         fm_cat   = fm_cats[0] if fm_cats else ("malware" if platform == "windows" else "tutorial")
-        blog_url = f"https://cocomelonc.github.io/{fm_cat}/{y}/{m}/{day}/{post_slug}.html" if has_post else ""
+        blog_url = f"https://blog.redteam-dmg.local/{fm_cat}/{y}/{m}/{day}/{post_slug}.html" if has_post else ""
 
         entries.append({
             "id":          name,

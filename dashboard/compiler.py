@@ -1,4 +1,4 @@
-﻿"""
+"""
 redteam-dmg standalone module compiler.
 
 One typed builder + one shared subprocess path. The three legacy
@@ -96,7 +96,7 @@ _CRED_RULES: list[tuple[str, str, list[tuple[str, str]]]] = [
         ("github_classic_token",           "github_token"),
         ("GITHUB_TOKEN",                   "github_token"),
         ("GITHUB_REPO_OWNER_PLACEHOLDER",  "repo_owner"),
-        ("cocomelonc",                     "repo_owner"),
+        ("bibo318",                    "repo_owner"),
         ("GITHUB_REPO_NAME_PLACEHOLDER",   "repo_name"),
         ("ejpt",                           "repo_name"),
         ("GITHUB_ISSUE_NUMBER_PLACEHOLDER","issue_number"),

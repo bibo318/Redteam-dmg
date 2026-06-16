@@ -1,5 +1,5 @@
 {
-  "bitbucket_token_base64": "xxxxxxxxxxxxxxx==",
-  "bitbucket_workspace": "xxxx-test",
-  "bitbucket_repo": "xxxxx-shellcode"
+  "bitbucket_token_base64": "Y29j***xxx",
+  "bitbucket_workspace": "xxxxx",
+  "bitbucket_repo": "xxxx"
 }

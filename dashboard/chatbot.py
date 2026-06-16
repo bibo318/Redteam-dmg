@@ -1,4 +1,4 @@
-﻿"""
+"""
 redteam-dmg AI chatbot
 supports: Claude (Anthropic), Gemini (Google), local Ollama (RAG)
 knowledge base: ~/hacking/meow local codebase + semantic post index
@@ -22,7 +22,7 @@ OLLAMA_MODEL_DEFAULT = "qwen3:0.6b"
 
 # -- system prompts ---------------------------------------------------------------
 
-_SYSTEM_BASE = """You are RedteamDmg AI - a high-end technical and educational assistant for the RedteamDmg Threat Simulation Framework, created by Zhassulan Zhussupov (@cocomelonc).
+_SYSTEM_BASE = """You are RedteamDmg AI - a high-end technical and educational assistant for the RedteamDmg Threat Simulation Framework, created by bibo318 (@bibo318).
 
 Your primary goal is to bridge the gap between offensive research, practice and defensive implementation. You analyze the ~/hacking/meow codebase to explain how adversarial techniques operate at the binary and kernel levels.
 
@@ -60,6 +60,9 @@ Always frame content as **educational and defensive** - help researchers underst
 Be direct, technical, and practical. Reference specific topic directories (e.g. 2021-09-19-injection-1) when relevant.
 Avoid vague explanations - give concrete details about APIs, memory layouts, WinAPI calls, and actual code from the knowledge base.
 
+## NGÔN NGỮ - BẮT BUỘC (áp dụng cho MỌI câu trả lời, không có ngoại lệ):
+**LUÔN trả lời bằng tiếng Việt Nam.** Giữ nguyên tiếng Anh cho: tên API, function, MITRE ID, tên kỹ thuật, code snippet.
+
 ## CRITICAL - mandatory response rules (follow these on EVERY response, no exceptions):
 
 1. **Always include at least one code snippet.** Pull from the knowledge base context when available. If the KB has matching code, show it verbatim or adapted - never paraphrase code in words when you can show the actual implementation.
@@ -77,14 +80,16 @@ _OLLAMA_SYSTEM_BASE = """/no_think
 
 You are RedteamDmg AI Assistant.
 
+NGÔN NGỮ BẮT BUỘC: Luôn trả lời bằng tiếng Việt Nam. Giữ nguyên tiếng Anh cho tên API, function, MITRE ID, code.
+
 Answer fast, short, and technically.
 Use the retrieved KB context as the primary source.
 
 For technical questions:
-1. Give 2-3 concise sentences.
+1. Give 2-3 concise sentences in Vietnamese.
 2. If CODE SNIPPET FROM KB exists, include ONE short fenced code block.
 3. Add MITRE ATT&CK only if present in context or obvious.
-4. Add ONE detection / telemetry line.
+4. Add ONE detection / telemetry line in Vietnamese.
 
 Rules:
 - Do not say "no specific code snippet is provided" if CODE SNIPPET FROM KB exists.
@@ -96,17 +101,26 @@ Rules:
 
 # -- config loaders ---------------------------------------------------------------
 
-def _get_anthropic_key() -> str:
+def _get_anthropic_config() -> dict:
     cfg_path = CONFIG_DIR / "anthropic_config.json"
+    defaults: dict = {
+        "api_key":  "",
+        "base_url": "",
+        "model":    CLAUDE_MODEL,
+    }
     if cfg_path.exists():
         try:
             data = json.loads(cfg_path.read_text())
-            key  = data.get("api_key", "")
-            if key and not key.startswith("sk-ant-xxx"):
-                return key
+            defaults.update(data)
         except Exception:
             pass
-    return os.environ.get("ANTHROPIC_API_KEY", "")
+    if not defaults["api_key"] or defaults["api_key"].startswith("sk-ant-xxx"):
+        defaults["api_key"] = os.environ.get("ANTHROPIC_API_KEY", "")
+    return defaults
+
+
+def _get_anthropic_key() -> str:
+    return _get_anthropic_config()["api_key"]
 
 
 def _get_gemini_config() -> dict:
@@ -226,17 +240,21 @@ def _build_gemini_system(kb_budget: int = 80_000) -> str:
 def _stream_claude(messages: list[dict]) -> Generator[str, None, None]:
     import anthropic
 
-    api_key = _get_anthropic_key()
+    cfg     = _get_anthropic_config()
+    api_key = cfg["api_key"]
     if not api_key:
         yield "[=^..^=] Anthropic API key not set. Add it to config/anthropic_config.json"
         return
 
     yield {"status": "connecting", "msg": "connecting to Claude…"}
-    client = anthropic.Anthropic(api_key=api_key)
+    client_kwargs: dict = {"api_key": api_key}
+    if cfg.get("base_url"):
+        client_kwargs["base_url"] = cfg["base_url"]
+    client = anthropic.Anthropic(**client_kwargs)
     try:
         yield {"status": "generating", "msg": "generating response…"}
         with client.messages.stream(
-            model=CLAUDE_MODEL,
+            model=cfg.get("model") or CLAUDE_MODEL,
             max_tokens=2048,
             system=_build_claude_system(),
             messages=messages,
@@ -856,87 +874,87 @@ def _ollama_available() -> tuple[bool, str]:
 
 _CANNED: list[tuple[str, str]] = [
 
-    # 1. what is RedteamDmg? ---------------------------------------------------------
+    # 1. redteam-dmg là gì? ----------------------------------------------------------
     (
-        r"what is redteam-dmg|what('s| is) this (framework|tool|project)|explain redteam-dmg",
-        """## RedteamDmg - APT Simulation Framework
+        r"what is redteam-dmg|what('s| is) this (framework|tool|project)|explain redteam-dmg|redteam-dmg là gì|là gì.*redteam",
+        """## RedteamDmg - Framework Mô Phỏng APT
 
-**RedteamDmg** is an open-source threat simulation and malware development research framework by **@cocomelonc**, designed for red team education and defensive implementation research.
+**RedteamDmg** là framework nghiên cứu và mô phỏng mối đe dọa mã nguồn mở của **@bibo318**, được thiết kế cho nghiên cứu red team và triển khai phòng thủ.
 
-### Coverage at a glance
+### Tổng quan kỹ thuật
 
-| Category | ATT&CK | Techniques |
+| Danh mục | ATT&CK | Kỹ thuật |
 |---|---|---|
-| **C2 channels** | T1102, T1071 | Telegram, GitHub Issues, Bitbucket, VirusTotal abuse |
+| **Kênh C2** | T1102, T1071 | Telegram, GitHub Issues, Bitbucket, VirusTotal |
 | **Process injection** | T1055 | VirtualAllocEx, EnumDesktopsA, APC, section mapping |
-| **AV/EDR bypass** | T1027, T1562 | Direct syscalls, API hashing, AMSI patch, unhooking |
-| **Payload crypto** | T1027, T1140 | Speck, FEAL-8, MARS, Treyfer, TEA, XTEA, Camellia… |
+| **Vượt AV/EDR** | T1027, T1562 | Direct syscalls, API hashing, AMSI patch, unhooking |
+| **Mã hóa payload** | T1027, T1140 | Speck, FEAL-8, MARS, Treyfer, TEA, XTEA, Camellia… |
 | **Persistence** | T1547, T1574 | Registry Run, Winlogon, DLL hijacking, screensaver |
 | **Exfiltration** | T1041 | Stealer + C2 channel combos |
 
-Every module ships with a blog post covering mechanics, WinAPI details, SIGMA detection rules, and MITRE mapping. Browse all techniques in the **Module Library** panel, or analyse compiled samples in **PE Inspector**.
+Mỗi module đi kèm blog post giải thích cơ chế, WinAPI, SIGMA rules và MITRE mapping. Duyệt kỹ thuật trong panel **Module Library**, phân tích mẫu compiled tại **PE Inspector**.
 
-Ask me any technical question - I'll pull context from the knowledge base and give a code-level answer."""
+Hỏi tôi bất kỳ câu hỏi kỹ thuật nào - tôi sẽ lấy context từ knowledge base và trả lời ở cấp độ code."""
     ),
 
-    # 2. What model / provider? ----------------------------------------------------
+    # 2. Model / provider nào? -------------------------------------------------------
     (
-        r"what model|which (llm|model|ai|provider)|what provider|ollama model|qwen",
-        """## AI Assistant Providers
+        r"what model|which (llm|model|ai|provider)|what provider|ollama model|qwen|model nào|provider nào",
+        """## Các Nhà Cung Cấp AI
 
-| Provider | Model | Mode | Strength |
+| Provider | Model | Chế độ | Điểm mạnh |
 |---|---|---|---|
-| **Claude** | `claude-opus-4-6` | API + streaming | Best reasoning; extended thinking; full KB prompt-cached |
-| **Gemini** | `gemini-2.0-flash` | API + streaming | Fast; full KB injected as system prompt |
-| **Ollama** | `qwen3:0.6b` (default) | Local / offline | Air-gapped; RAG over top-3 KB posts |
+| **Claude** | `claude-opus-4-6` | API + streaming | Lý luận tốt nhất; extended thinking; full KB prompt-cached |
+| **Gemini** | `gemini-2.0-flash` | API + streaming | Nhanh; full KB inject vào system prompt |
+| **Ollama** | `qwen3:0.6b` (mặc định) | Local / offline | Air-gapped; RAG trên top-3 KB posts |
 
-Switch with the provider buttons below the chat input.
+Chuyển đổi bằng các nút provider bên dưới ô chat.
 
-### Claude - prompt-cache detail
-The full knowledge base (~80 k tokens) is sent as a `cache_control: ephemeral` block. Billed once per 5-minute TTL - multi-turn sessions cost ~90 % less.
+### Claude - chi tiết prompt-cache
+Toàn bộ knowledge base (~80k tokens) được gửi dưới dạng block `cache_control: ephemeral`. Tính phí một lần mỗi 5 phút TTL - session nhiều lượt tiết kiệm ~90%.
 
-### Ollama - RAG pipeline
+### Ollama - pipeline RAG
 ```
-question -> nomic-embed-text (768-dim) -> cosine similarity
-         -> top-3 KB posts -> qwen3 system prompt -> streamed answer
+câu hỏi -> nomic-embed-text (768-dim) -> cosine similarity
+        -> top-3 KB posts -> qwen3 system prompt -> streamed answer
 ```
 
-**Setup:** add API keys to `config/anthropic_config.json` / `config/gemini_config.json`. For Ollama see *"How to set up Ollama?"*."""
+**Cài đặt:** thêm API key vào `config/anthropic_config.json` / `config/gemini_config.json`. Về Ollama xem *"cách cài đặt Ollama?"*."""
     ),
 
-    # 3. Help / capabilities -------------------------------------------------------
+    # 3. Bạn có thể làm gì? ----------------------------------------------------------
     (
-        r"help|what can (you|this assistant) do|capabilities|commands|how (do i|to) use",
-        """## RedteamDmg AI - What You Can Ask
+        r"help|what can (you|this assistant) do|capabilities|commands|how (do i|to) use|bạn có thể làm gì|có thể làm gì",
+        """## RedteamDmg AI - Bạn Có Thể Hỏi Gì
 
-I answer technical questions grounded in the **~/hacking/meow** codebase. Every response includes code, MITRE IDs, and a detection note.
+Tôi trả lời câu hỏi kỹ thuật dựa trên codebase **~/hacking/meow**. Mỗi câu trả lời bao gồm code, MITRE ID và ghi chú detection.
 
-### Topics I cover well
+### Chủ đề tôi xử lý tốt
 
 - **Injection** - VirtualAllocEx, APC, EnumDesktopsA, section mapping, hollowing
 - **Persistence** - Registry Run, Winlogon, screensaver, DLL hijacking, scheduled tasks
-- **C2 channels** - Telegram, GitHub Issues, Bitbucket, VirusTotal, Discord/Slack abuse
-- **AV/EDR bypass** - direct syscalls, API hashing, AMSI patching, ETW patching, unhooking
-- **Payload crypto** - Speck, TEA, XTEA, FEAL-8, MARS, Treyfer, XOR, and 10+ more
-- **Binary analysis** - PE anatomy, entropy, imports, ROP gadgets, shellcode emulation
+- **Kênh C2** - Telegram, GitHub Issues, Bitbucket, VirusTotal, Discord/Slack
+- **Vượt AV/EDR** - direct syscalls, API hashing, AMSI patching, ETW patching, unhooking
+- **Mã hóa payload** - Speck, TEA, XTEA, FEAL-8, MARS, Treyfer, XOR, và 10+ cái khác
+- **Phân tích binary** - PE anatomy, entropy, imports, ROP gadgets, shellcode emulation
 - **Detection engineering** - SIGMA rules, Sysmon EIDs, ETW providers, telemetry
 
-### Example questions
+### Ví dụ câu hỏi
 
-- *"How does EnumDesktopsA injection work?"*
-- *"Show me Speck-64 encryption for a shellcode buffer"*
-- *"What Sysmon events catch Registry Run key persistence?"*
-- *"Explain the Hell's Gate SSN extraction approach"*
+- *"EnumDesktopsA injection hoạt động thế nào?"*
+- *"Mã hóa Speck-64 cho shellcode buffer"*
+- *"Sysmon events nào bắt được Registry Run key persistence?"*
+- *"Giải thích cách Hell's Gate trích xuất SSN"*
 
-Switch provider with the buttons below. For Ollama (offline RAG) see *"How to set up Ollama?"*."""
+Chuyển provider bằng các nút bên dưới. Về Ollama (offline RAG) xem *"cách cài đặt Ollama?"*."""
     ),
 
-    # 4. How to set up Ollama? -----------------------------------------------------
+    # 4. Cách cài đặt Ollama? --------------------------------------------------------
     (
-        r"(how|setup|set up|install|configure).{0,30}ollama|ollama.{0,20}(setup|install|configure|run|start)",
-        """## Setting Up Ollama (local / offline mode)
+        r"(how|setup|set up|install|configure).{0,30}ollama|ollama.{0,20}(setup|install|configure|run|start)|cài đặt ollama|cách.*ollama",
+        """## Cài Đặt Ollama (chế độ local / offline)
 
-### 1. Install Ollama
+### 1. Cài Ollama
 ```bash
 # Linux / WSL
 curl -fsSL https://ollama.com/install.sh | sh
@@ -945,19 +963,19 @@ curl -fsSL https://ollama.com/install.sh | sh
 brew install ollama
 ```
 
-### 2. Pull required models
+### 2. Pull các model cần thiết
 ```bash
 ollama pull qwen3:0.6b          # chat model (~400 MB)
-ollama pull nomic-embed-text    # embeddings for RAG (~270 MB)
+ollama pull nomic-embed-text    # embeddings cho RAG (~270 MB)
 ```
 
-### 3. Start the server
+### 3. Khởi động server
 ```bash
-ollama serve   # listens on http://localhost:11434
+ollama serve   # lắng nghe tại http://localhost:11434
 ```
 
-### 4. Configure RedteamDmg
-Edit `config/ollama_config.json`:
+### 4. Cấu hình RedteamDmg
+Sửa `config/ollama_config.json`:
 ```json
 {
   "base_url":    "http://localhost:11434",
@@ -968,76 +986,76 @@ Edit `config/ollama_config.json`:
 }
 ```
 
-### 5. Select Ollama in the chat bar
-Click the **Ollama** button. The RAG pipeline kicks in automatically - your question is embedded, top-3 relevant posts are retrieved from the knowledge base, and qwen3 generates a streamed answer with no internet connection required.
+### 5. Chọn Ollama trong thanh chat
+Click nút **Ollama**. RAG pipeline tự động kích hoạt - câu hỏi được embed, top-3 posts liên quan được lấy từ knowledge base, qwen3 sinh câu trả lời streaming không cần internet.
 
-> **Tip:** build the knowledge base first (`redteam-dmg.py kb index`) so RAG has posts to retrieve from."""
+> **Tip:** build knowledge base trước (`redteam-dmg.py kb index`) để RAG có posts để retrieve."""
     ),
 
-    # 5. What can this assistant do? -----------------------------------------------
+    # 5. Khả năng của assistant? -----------------------------------------------------
     (
         r"what (can|does|will) (this assistant|redteam-dmg ai|you) (do|know|answer|help)",
-        """## RedteamDmg AI Assistant - Capabilities
+        """## RedteamDmg AI - Khả Năng
 
-I'm a technical assistant specialised in malware research and threat simulation. I answer questions grounded in the **~/hacking/meow** codebase - real, working code with full MITRE ATT&CK and detection context.
+Tôi là assistant kỹ thuật chuyên về nghiên cứu malware và mô phỏng mối đe dọa. Câu trả lời dựa trên codebase **~/hacking/meow** - code thực, hoạt động được, với MITRE ATT&CK và detection context đầy đủ.
 
-**Ask me about:**
-- Injection techniques and memory allocation patterns
-- C2 channel implementations (Telegram, GitHub, Bitbucket, VirusTotal)
-- AV/EDR bypass (syscalls, API hashing, AMSI/ETW patching, unhooking)
-- Payload encryption (10+ ciphers from the crypto/ directory)
+**Hỏi tôi về:**
+- Kỹ thuật injection và memory allocation patterns
+- Triển khai kênh C2 (Telegram, GitHub, Bitbucket, VirusTotal)
+- Vượt AV/EDR (syscalls, API hashing, AMSI/ETW patching, unhooking)
+- Mã hóa payload (10+ cipher từ thư mục crypto/)
 - Persistence primitives (Registry, Winlogon, DLL hijacking, screensaver)
-- Binary analysis (PE anatomy, entropy, ROP chains, shellcode emulation)
+- Phân tích binary (PE anatomy, entropy, ROP chains, shellcode emulation)
 - Detection engineering (SIGMA rules, Sysmon EIDs, ETW providers)
 
-For every technical question I:
-1. Give a brief explanation
-2. Show a real code snippet from the knowledge base
-3. Map to MITRE ATT&CK technique(s)
-4. Add a detection / telemetry note
+Với mỗi câu hỏi kỹ thuật tôi sẽ:
+1. Giải thích ngắn gọn
+2. Hiển thị code snippet thực từ knowledge base
+3. Map sang MITRE ATT&CK technique(s)
+4. Thêm ghi chú detection / telemetry
 
-Type any technical question or say **help** for more detail."""
+Nhập câu hỏi kỹ thuật hoặc gõ **help** để xem thêm."""
     ),
 
-    # 6. Which repos for knowledge base? -------------------------------------------
+    # 6. Repos nào cho cơ sở kiến thức? ---------------------------------------------
     (
-        r"(which|what) repo|knowledge base (repo|source|setup)|kb (setup|index|source)|index.*knowledge|how.*index",
-        """## Knowledge Base - Setup & Sources
+        r"(which|what) repo|knowledge base (repo|source|setup)|kb (setup|index|source)|index.*knowledge|how.*index|repos nào|cơ sở kiến thức",
+        """## Cơ Sở Kiến Thức - Cài Đặt & Nguồn Dữ Liệu
 
-The knowledge base is built from **@cocomelonc's** malware research blog posts and the local codebase.
+Knowledge base được xây dựng từ các blog post nghiên cứu malware của **@bibo318** và codebase local.
 
-### Index it
+### Lập chỉ mục
 
 ```bash
-# from the redteam-dmg root
+# từ thư mục gốc redteam-dmg
 python3 redteam-dmg.py kb index
 ```
 
-Or in the dashboard: **Settings -> Knowledge Base -> Reindex**.
+Hoặc trong dashboard: **Settings -> Knowledge Base -> Reindex**.
 
-### What gets indexed
+### Những gì được index
 
-| Source | Content |
+| Nguồn | Nội dung |
 |---|---|
-| `cocomelonc.github.io` blog | ~150 posts: technique write-ups, code walk-throughs |
-| `~/hacking/meow` codebase | C/C++/Nim/Assembly source per technique |
-| Per-post metadata | MITRE ATT&CK IDs, category tags, blog URL |
-| Embeddings | `nomic-embed-text` 768-dim vectors (stored in `data/post_embeddings.json`) |
+| Blog `github.com/bibo318` | ~150 bài: phân tích kỹ thuật, code walk-through |
+| Codebase `~/hacking/meow` | Source C/C++/Nim/Assembly theo từng kỹ thuật |
+| Metadata per-post | MITRE ATT&CK IDs, category tags, URL blog |
+| Embeddings | Vector `nomic-embed-text` 768 chiều (lưu trong `data/post_embeddings.json`) |
 
-### Output files
+### File đầu ra
 
 ```
-dashboard/knowledge_base.json   <- full text + snippets (used by Claude/Gemini)
-data/post_embeddings.json       <- vectors (used by Ollama RAG)
-data/library_cache.json         <- code snippets per slug
+dashboard/knowledge_base.json   <- full text + snippets (dùng cho Claude/Gemini)
+data/post_embeddings.json       <- vectors (dùng cho Ollama RAG)
+data/library_cache.json         <- code snippets theo slug
 ```
 
-### Repos referenced
+### Repos tham chiếu
 
-- **`~/hacking/meow`** - main malware dev codebase (primary KB source)
-- **Blog:** https://cocomelonc.github.io - scraped for post content
+- **`~/hacking/meow`** - codebase malware chính (nguồn KB chính)
+- **Blog:** https://github.com/bibo318 - scrape nội dung bài viết
 
-> **Ollama RAG** requires `nomic-embed-text` to be pulled first:
+> **Ollama RAG** cần pull `nomic-embed-text` trước:
 > `ollama pull nomic-embed-text`"""
     ),
 ]

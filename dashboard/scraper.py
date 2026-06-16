@@ -1,6 +1,6 @@
-﻿"""
+"""
 redteam-dmg local knowledge base indexer
-indexes ~/hacking/cocomelonc.github.io/_posts/ - full writeup markdown files
+indexes ~/hacking/blog.redteam-dmg.local/_posts/ - full writeup markdown files
 run once: python3 dashboard/scraper.py
 """
 from __future__ import annotations
@@ -9,7 +9,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-POSTS_DIR = Path.home() / "hacking" / "cocomelonc.github.io" / "_posts"
+POSTS_DIR = Path.home() / "hacking" / "blog" / "_posts"
 OUTPUT    = Path(__file__).parent / "knowledge_base.json"
 
 # max chars of body content to keep per post (keeps KB within token budget)
@@ -75,7 +75,7 @@ def scrape() -> dict:
 
     kb = {
         "source":     str(POSTS_DIR),
-        "author":     "Zhassulan Zhussupov (@cocomelonc)",
+        "author":     "bibo318 (@bibo318)",
         "indexed_at": datetime.utcnow().isoformat() + "Z",
         "post_count": len(posts),
         "posts":      posts,

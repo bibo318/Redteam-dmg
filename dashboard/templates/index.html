@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
@@ -2837,13 +2837,13 @@ code{font-family:var(--mono);font-size:12px;background:var(--bg4);padding:1px 5p
       <div id="chat-suggestions" class="chat-suggestions">
         <!-- onboarding: answered instantly from canned responses -->
         <span class="chat-suggestion instant" onclick="askSuggestion(this)">redteam-dmg là gì?</span>
-        <span class="chat-suggestion instant" onclick="askSuggestion(this)">what can you do?</span>
-        <span class="chat-suggestion instant" onclick="askSuggestion(this)">how to set up Ollama?</span>
-        <span class="chat-suggestion instant" onclick="askSuggestion(this)">which repos for knowledge base?</span>
+        <span class="chat-suggestion instant" onclick="askSuggestion(this)">bạn có thể làm gì?</span>
+        <span class="chat-suggestion instant" onclick="askSuggestion(this)">cách cài đặt Ollama?</span>
+        <span class="chat-suggestion instant" onclick="askSuggestion(this)">repos nào cho cơ sở kiến thức?</span>
         <!-- technical: routed through RAG -> LLM -->
-        <span class="chat-suggestion" onclick="askSuggestion(this)">how does Telegram C2 work?</span>
-        <span class="chat-suggestion" onclick="askSuggestion(this)">process injection techniques</span>
-        <span class="chat-suggestion" onclick="askSuggestion(this)">AV/EDR evasion methods</span>
+        <span class="chat-suggestion" onclick="askSuggestion(this)">Telegram C2 hoạt động thế nào?</span>
+        <span class="chat-suggestion" onclick="askSuggestion(this)">kỹ thuật process injection</span>
+        <span class="chat-suggestion" onclick="askSuggestion(this)">phương pháp vượt AV/EDR</span>
       </div>
       <div id="chat-status" class="chat-status" style="opacity:0"></div>
       <div class="chat-input-row">
@@ -3354,7 +3354,7 @@ function renderLibGrid() {
         </div>
         <div class="mod-card-foot">
           <button class="btn btn-ghost btn-xs" onclick='openModModal(${JSON.stringify(m.id)})'>🔍 View</button>
-          ${m.has_post ? `<a href="${m.blog_url}" target="_blank" class="btn btn-ghost btn-xs">📖 Blog</a>` : '<span class="mod-na">no post</span>'}
+          
           ${m.compilable ? `<button class="btn btn-blue btn-xs" onclick='quickCompile(${JSON.stringify(m.id)})'>⚡ Compile</button>` : '<span class="mod-na">no compiler</span>'}
         </div>
       </div>`;
@@ -3374,12 +3374,7 @@ async function openModModal(moduleId) {
     const m = await fetch(`/api/library/${encodeURIComponent(moduleId)}`).then(r => r.json());
     document.getElementById('mm-title').textContent = m.title;
     const blogLink = document.getElementById('mm-blog-link');
-    if (m.has_post && m.blog_url) {
-      blogLink.href = m.blog_url;
-      blogLink.style.display = '';
-    } else {
-      blogLink.style.display = 'none';
-    }
+    blogLink.style.display = 'none';
     const platIcon = {windows:'🪟', linux:'🐧', macos:'🍎'};
     const ids = (m.attack_ids||[]).map(a => `<span class="badge badge-red">${a}</span>`).join('');
     const osIcon = platIcon[m.platform] || '💻';
@@ -3918,9 +3913,7 @@ async function runPipeline() {
           const stageRow = (s, fname, fsize, kindLabel) => {
             const col = TACTIC_COLORS[s.tactic] || TACTIC_COLORS.unknown;
             const sizeStr = fsize ? ` <span class="text-xs text-dim">${(fsize/1024).toFixed(1)} KB</span>` : '';
-            const blog = s.blog_url
-              ? `<a href="${escAttr(s.blog_url)}" target="_blank" class="text-xs" style="color:var(--cyan)">writeup</a>`
-              : '';
+            const blog = '';
             return `<div class="apt-mod-row" style="flex-wrap:wrap;gap:8px">
               <span class="badge text-xs mono" style="background:#2a2238;color:var(--purple)">stage ${s.stage_num}</span>
               <span class="badge badge-red text-xs">${escHtml(s.ttp_id)}</span>
@@ -5498,7 +5491,7 @@ async function loadGroupTechniques(stixId, name) {
           <td style="font-weight:500">${escHtml(t.name)}</td>
           <td>${tactic}</td>
           <td><span class="badge" style="background:${c}22;color:${c};font-size:9px">${escHtml(t.category)}</span></td>
-          <td>${t.blog_url ? `<a href="${escAttr(t.blog_url)}" target="_blank" class="btn btn-ghost btn-xs">Blog</a>` : '<span class="text-dim text-xs">-</span>'}</td>
+          <td>${t.blog_url ? '<span class="text-dim text-xs">-</span>' : '<span class="text-dim text-xs">-</span>'}</td>
         </tr>`;
       }).join('')}
       </tbody>
@@ -5592,7 +5585,7 @@ async function openLibDetail(slug) {
     <span class="badge badge-dim">${escHtml(d.date||'')}</span>`;
 
   const blogLink = document.getElementById('ml-detail-blog');
-  if (d.blog_url) { blogLink.href = d.blog_url; blogLink.style.display = ''; }
+  blogLink.style.display = 'none';
 
   const src = d.full_source || d.snippet || '(no source available)';
   const ext = (d.src_path||'').split('.').pop().toLowerCase();
@@ -5675,7 +5668,7 @@ function _renderImplRows(rows) {
           <td>${platBadge}</td>
           <td><code style="font-size:11px;color:var(--cyan)">${escHtml(r.blog_slug||'-')}</code></td>
           <td class="text-dim text-xs" style="max-width:220px;line-height:1.4">${escHtml((r.notes||'').slice(0,80))}${(r.notes||'').length>80?'...':''}</td>
-          <td>${r.blog_url ? `<a href="${escAttr(r.blog_url)}" target="_blank" class="btn btn-ghost btn-xs">Blog</a>` : '<span class="text-dim text-xs">-</span>'}</td>
+          <td>${r.blog_url ? '<span class="text-dim text-xs">-</span>' : '<span class="text-dim text-xs">-</span>'}</td>
         </tr>`;
       }).join('')}
       </tbody>

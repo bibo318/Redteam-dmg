@@ -1,4 +1,4 @@
-﻿"""
+"""
 redteam-dmg Malpedia integration
 reports, APT threat actors, malware families
 https://malpedia.caad.fkie.fraunhofer.de

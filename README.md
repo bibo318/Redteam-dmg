@@ -1,14 +1,11 @@
 # redteam-dmg
 
+![img](./screenshots/2026-04-28_23-40.png)
+
 **redteam-dmg** là một framework mô-đun được thiết kế để mô phỏng hành vi malware một cách an toàn. Nó cho phép các nhà nghiên cứu bảo mật, red teamer và blue teamer tái hiện các kịch bản mối đe dọa phức tạp — bao gồm giao tiếp Command & Control (C2), cơ chế duy trì tồn tại và di chuyển ngang — mà không sử dụng payload phá hoại thực sự.
 
 **Mục tiêu của redteam-dmg là tăng tốc kỹ thuật phát hiện và đào tạo operator bằng cách cung cấp các artifact mối đe dọa có thể dự đoán, tái tạo và an toàn.**
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=cocomelonc/redteam-dmg&type=date&theme=dark&legend=top-left" />
-  <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=cocomelonc/redteam-dmg&type=date&legend=top-left" />
-  <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=cocomelonc/redteam-dmg&type=date&legend=top-left" />
-</picture>
 
 ## tính năng chính (hoạt động như thế nào?)
 
@@ -60,6 +57,7 @@ Chạy:
 python3 redteam_dmg.py
 ```
 
+![img](./screenshots/2026-01-27_02-45.png)
 
 ## dashboard
 
@@ -69,6 +67,11 @@ Dashboard là giao diện web dựa trên Flask kết hợp giám sát C2, xây 
 cd dashboard && python3 app.py
 ```
 
+![img](./screenshots/2026-06-11_09-51_1.png)
+
+![img](./screenshots/2026-06-11_09-49.png)
+
+![img](./screenshots/2026-06-11_09-51.png)
 
 ### các module
 
@@ -316,7 +319,7 @@ rop += struct.pack("<Q", 0x0000000000000001)  # arg: rax = 0x1
 
 ### MITRE ATT&CK R&D
 
-Tab MITRE ATT&CK lập chỉ mục tất cả blog post từ repository nghiên cứu [meow](https://github.com/cocomelonc/meow) và ánh xạ chúng với ID kỹ thuật ATT&CK tìm thấy trong nội dung bài viết. Mã nguồn được trích xuất tự động từ thư mục bài viết — hỗ trợ C, C++, Nim và assembly (`.asm`/`.s`), bao gồm các bài có mã nguồn nằm trong thư mục con.
+Tab MITRE ATT&CK lập chỉ mục tất cả blog post nghiên cứu và ánh xạ chúng với ID kỹ thuật ATT&CK tìm thấy trong nội dung bài viết. Mã nguồn được trích xuất tự động từ thư mục bài viết — hỗ trợ C, C++, Nim và assembly (`.asm`/`.s`), bao gồm các bài có mã nguồn nằm trong thư mục con.
 
 ![img](./screenshots/2026-04-28_23-40.png)
 

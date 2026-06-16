@@ -1,4 +1,4 @@
-﻿# redteam-dmg.py
+# redteam-dmg.py
 from __future__ import annotations
 import argparse
 import subprocess
@@ -68,7 +68,7 @@ class RedteamDmg:
 [=^..^=] #      ###### #    #       #    #       #####   ####   ####
 [=^..^=]
 [=^..^=] Malware Development Framework (for trainings, education and research)
-[=^..^=] by @cocomelonc - https://cocomelonc.github.io
+[=^..^=] by @bibo318 - https://github.com/bibo318
 """
 
     def __init__(self, malware_type: str, payload_name: str, encryption_algo: str, injection_type: str, stealer_api: str, persistence_type: str = "none"):
@@ -769,8 +769,8 @@ if __name__ == "__main__":
     args = vars(parser.parse_args())
 
     try:
-        redteam-dmg = RedteamDmg(args['malware'], args['payload'], args['encryption'], args['injection'], args['stealer'], args['persistence'])
-        redteam-dmg.run()
+        redteam_dmg = RedteamDmg(args['malware'], args['payload'], args['encryption'], args['injection'], args['stealer'], args['persistence'])
+        redteam_dmg.run()
     except Exception as e:
         print(Colors.error(f"unhandled exception in __main__: {e}"))
         sys.exit(1)

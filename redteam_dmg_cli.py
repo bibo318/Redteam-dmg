@@ -1,10 +1,10 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """
 redteam_dmg_cli.py - interactive CLI for the redteam-dmg red/blue team lab
-DEFCON Demo Labs Singapore 2026
+Threat Simulation Framework
 
 Usage:
-    /home/cocomelonc/hacking/redteam-dmg/py3/bin/python3 redteam_dmg_cli.py
+    /home/user/hacking/redteam-dmg/py3/bin/python3 redteam_dmg_cli.py
 """
 from __future__ import annotations
 import re
@@ -180,7 +180,7 @@ _DOCS: dict[str, dict[str, str]] = {
 # redteam-dmg-cli
 
 Interactive red/blue team simulation lab CLI.
-DEFCON Demo Labs Singapore 2026 | by @cocomelonc
+Threat Simulation Framework | by @bibo318
 
 ## Modules
 
@@ -2566,13 +2566,13 @@ def print_banner() -> None:
 
     badge = Text()
     badge.append("  ")
-    badge.append(" [=^..^=] DEFCON Demo Labs Singapore 2026 ", style="bold black on bright_cyan")
+    badge.append(" [=^..^=] Threat Simulation Framework ", style="bold black on bright_cyan")
     badge.append("   ")
     badge.append("Malware Development Framework", style="bold bright_white")
     badge.append("  ·  ", style="dim")
-    badge.append("by @cocomelonc", style="dim")
+    badge.append("by @bibo318", style="dim")
     badge.append("  ·  ", style="dim")
-    badge.append("https://cocomelonc.github.io", style="dim")
+    badge.append("https://github.com/bibo318", style="dim")
     console.print(badge)
 
     console.print(Rule(style="bright_black"))

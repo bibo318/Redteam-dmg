@@ -1,4 +1,4 @@
-﻿"""
+"""
 redteam-dmg APT simulation pipeline
 Malpedia -> Reports -> TTPs -> per-stage malware (one per TTP).
 

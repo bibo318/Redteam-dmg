@@ -1,6 +1,6 @@
 ﻿"""
 redteam-dmg dashboard - C2 backend + AI chatbot
-by @cocomelonc - DEFCON Demo Labs Singapore 2026
+by @bibo318 - Threat Simulation Framework
 """
 from __future__ import annotations
 import base64
@@ -594,7 +594,7 @@ def c2_deliver_telegram():
         f"[redteam-dmg] payload drop\n"
         f"file: {binary.name}\n"
         f"size: {binary.stat().st_size} bytes\n"
-        f"time: {datetime.utcnow().isoformat()}Z\n"
+        f"time: {datetime.now(datetime.UTC).isoformat()}Z\n"
         f"[=^..^=] DEFCON Demo Labs 2026")
 
     try:
@@ -648,7 +648,7 @@ def c2_deliver_github():
         return jsonify({"ok": False, "error": "no binary selected or found"}), 400
 
     description = body.get("description",
-        f"redteam-dmg payload drop - DEFCON Demo Labs 2026 - {datetime.utcnow().isoformat()}Z")
+        f"redteam-dmg payload drop - DEFCON Demo Labs 2026 - {datetime.now(datetime.UTC).isoformat()}Z")
 
     try:
         encoded = base64.b64encode(binary.read_bytes()).decode()
@@ -667,9 +667,9 @@ def c2_deliver_github():
                         f"# redteam-dmg drop\n\n"
                         f"**file:** `{binary.name}`  \n"
                         f"**size:** `{binary.stat().st_size}` bytes  \n"
-                        f"**time:** `{datetime.utcnow().isoformat()}Z`  \n\n"
+                        f"**time:** `{datetime.now(datetime.UTC).isoformat()}Z`  \n\n"
                         f"## decode\n```bash\nbase64 -d {binary.stem}_b64.txt > {binary.name}\n```\n\n"
-                        f"*DEFCON Demo Labs Singapore 2026 - by @cocomelonc*\n"
+                        f"*Threat Simulation Framework - by @bibo318*\n"
                     )
                 }
             }
@@ -993,12 +993,12 @@ def c2_deliver_bitbucket():
 
     try:
         encoded = base64.b64encode(binary.read_bytes()).decode()
-        ts = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        ts = datetime.now(datetime.UTC).strftime("%Y%m%d_%H%M%S")
         filename = f"drops/{ts}_{binary.stem}_b64.txt"
 
         content = (
             f"# redteam-dmg payload drop\n"
-            f"# time: {datetime.utcnow().isoformat()}Z\n"
+            f"# time: {datetime.now(datetime.UTC).isoformat()}Z\n"
             f"# file: {binary.name} ({binary.stat().st_size} bytes)\n"
             f"# decode: base64 -d <this_file> > {binary.name}\n\n"
             f"{encoded}\n"
@@ -1059,8 +1059,8 @@ def c2_deliver_slack():
         f"*[redteam-dmg]* payload ready\n"
         f">*file:* `{binary.name}`\n"
         f">*size:* `{binary.stat().st_size:,}` bytes\n"
-        f">*time:* `{datetime.utcnow().isoformat()}Z`\n"
-        f">_DEFCON Demo Labs Singapore 2026 - by @cocomelonc_")
+        f">*time:* `{datetime.now(datetime.UTC).isoformat()}Z`\n"
+        f">_Threat Simulation Framework - by @bibo318_")
 
     try:
         resp = _requests.post(webhook, json={"text": text}, timeout=10)
@@ -2181,7 +2181,18 @@ try:
 except ImportError:
     HAS_ARTIFACT = False
 
-_SIGMA_DIR = Path.home() / "hacking" / "sigma"
+def _get_sigma_dir() -> Path:
+    cfg_path = BASE_DIR / "config" / "sigma_config.json"
+    if cfg_path.exists():
+        try:
+            d = json.loads(cfg_path.read_text(encoding="utf-8")).get("sigma_dir", "")
+            if d:
+                return Path(d)
+        except Exception:
+            pass
+    return Path.home() / "hacking" / "sigma"
+
+_SIGMA_DIR = _get_sigma_dir()
 
 
 _TID_RE_API = re.compile(r"^T\d{4}(\.\d{3})?$")

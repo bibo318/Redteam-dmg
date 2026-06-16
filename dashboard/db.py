@@ -1,4 +1,4 @@
-﻿"""
+"""
 redteam-dmg SQLite store - builds, samples (and future tables)
 single file: dashboard/redteam-dmg.db
 """

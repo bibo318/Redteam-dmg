@@ -1,4 +1,4 @@
-﻿"""
+"""
 hellsgate.py - Hell's Gate / Direct Syscall SSN extractor
 ==========================================================
 Parses a Windows ntdll.dll (PE format, runs on Linux via pefile) to:
